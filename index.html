@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<!-- The page may send data only to our Supabase project. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdn.jsdelivr.net/npm/@supabase/; style-src 'unsafe-inline'; connect-src https://avafkcbtzkixqfnwmqdy.supabase.co; base-uri 'none'; form-action 'none'">
+<title>EOT: answer learners</title>
+<style>
+  body { margin: 0; background: #f7f9fc; color: #1d2b3a; font: 17px/1.45 system-ui, sans-serif; }
+  main { max-width: 680px; margin: auto; padding: 24px 20px; }
+  h1, h2 { color: #1a3a5c; line-height: 1.2; }
+  h2 { margin: 32px 0 12px; font-size: 20px; }
+  article, form.card { background: #fff; border: 1px solid #dce3ec; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .small { font-size: 15px; color: #55647a; }
+  .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+  label { display: block; font-weight: 600; margin: 12px 0 6px; }
+  input, textarea { box-sizing: border-box; width: 100%; font: inherit; color: inherit; padding: 12px; border: 1px solid #7a889b; border-radius: 10px; }
+  textarea { min-height: 130px; resize: vertical; }
+  button { font: inherit; font-weight: 600; min-height: 48px; margin-top: 12px; padding: 0 20px; border-radius: 12px; border: 2px solid #1a3a5c; background: #1a3a5c; color: #fff; cursor: pointer; }
+  button.line { background: #fff; color: #1a3a5c; }
+  button:disabled { opacity: .5; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { text-align: left; vertical-align: top; padding: 10px; border: 1px solid #dce3ec; font-size: 15px; }
+  [role=alert] { color: #9a3a27; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>EOT: answer learners</h1>
+  <p id="error" role="alert"></p>
+  <form id="login" class="card" hidden>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+    <button>Sign in</button>
+  </form>
+  <div id="work" hidden>
+    <button id="refresh" class="line">Refresh</button>
+    <button id="out" class="line">Sign out</button>
+    <h2 id="open-title"></h2><div id="open"></div>
+    <h2>Results</h2><div class="wrap" id="results"></div>
+    <h2>Answered</h2><div id="done"></div>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous"></script>
+<script>
+// The key below is public by design. The database shows messages only to a teacher account.
+const db = supabase.createClient('https://avafkcbtzkixqfnwmqdy.supabase.co', 'sb_publishable_GLJFKjV1AhFgEaddkZGxvg_oj-tk9Cw');
+const LESSONS = { 'polite-email': 'Lesson 1', 'disagree-meeting': 'Lesson 2', 'phone-problem': 'Lesson 3', 'project-report': 'Lesson 4' };
+const LEVELS = { easy: 'Too easy', right: 'Right for me', difficult: 'Too difficult' };
+const $ = (id) => document.getElementById(id);
+// Learner text goes in as text, never as HTML.
+const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
+const fail = (e) => { $('error').textContent = e ? `This did not work: ${e.message}` : ''; };
+const must = ({ data, error }) => { if (error) throw error; return data; };
+const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+async function show() {
+  fail();
+  const { data: { session } } = await db.auth.getSession();
+  $('login').hidden = !!session;
+  $('work').hidden = !session;
+  if (!session) return;
+  try {
+    // ponytail: loads everything at once, up to Supabase's limit of 1,000 rows. Add pages if the pilot gets near it.
+    const messages = must(await db.from('messages').select('*, learners(number)').order('created_at'));
+    const results = must(await db.from('results').select('*, learners(number)').order('updated_at', { ascending: false }));
+    const open = messages.filter((m) => !m.reply);
+    $('open-title').textContent = open.length === 1 ? '1 message to answer' : `${open.length} messages to answer`;
+    $('open').replaceChildren(...open.map((m) => card(m, results)));
+    $('done').replaceChildren(...messages.filter((m) => m.reply).reverse().map((m) => card(m, results)));
+    $('results').replaceChildren(table(results));
+  } catch (e) { fail(e); }
+}
+
+function card(m, results) {
+  const box = el('article');
+  const r = results.find((x) => x.learner_id === m.learner_id && x.lesson === m.lesson);
+  box.append(el('strong', `Learner ${m.learners.number} · ${LESSONS[m.lesson] ?? m.lesson} · ${m.kind}`));
+  box.append(el('div', [`Sent ${day(m.created_at)}`, m.level && `Level: ${LEVELS[m.level]}`, r && `${r.right_first} right first time`].filter(Boolean).join(' · '), 'small'));
+  if (m.body) box.append(el('p', m.body, 'body'));
+  if (m.reply) {
+    box.append(el('div', `You replied ${day(m.replied_at)}${m.read_at ? ' · read by the learner' : ''}`, 'small'), el('p', m.reply, 'body'));
+    return box;
+  }
+  const label = el('label', 'Your reply');
+  const text = el('textarea');
+  text.id = label.htmlFor = `r-${m.id}`;
+  text.maxLength = 4000;
+  const button = el('button', 'Send reply');
+  button.onclick = async () => {
+    if (!text.value.trim()) return text.focus();
+    button.disabled = true;
+    const { error } = await db.rpc('reply_to_message', { message_id: m.id, reply_text: text.value });
+    button.disabled = false;
+    if (error) return fail(error);
+    // Move only this card, so that other half-written replies stay.
+    fail();
+    box.remove();
+    $('done').prepend(card({ ...m, reply: text.value.trim(), replied_at: new Date() }, results));
+    const left = $('open').children.length;
+    $('open-title').textContent = left === 1 ? '1 message to answer' : `${left} messages to answer`;
+  };
+  box.append(label, text, button);
+  return box;
+}
+
+function table(results) {
+  if (!results.length) return el('p', 'No results yet.');
+  const t = el('table');
+  const row = (tag, cells) => { const tr = el('tr'); tr.append(...cells.map((c) => el(tag, String(c)))); return tr; };
+  t.append(row('th', ['Learner', 'Lesson', 'Where', 'Right first time', 'Wrong first time', 'Last change']));
+  t.append(...results.map((r) => row('td', [r.learners.number, LESSONS[r.lesson] ?? r.lesson, r.finished ? 'Finished' : `Stopped in part ${r.part}`, r.right_first, r.wrong.join('; ') || 'None', day(r.updated_at)])));
+  return t;
+}
+
+$('login').onsubmit = async (e) => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $('email').value, password: $('password').value });
+  if (error) return fail(error);
+  $('password').value = '';
+  show();
+};
+$('refresh').onclick = () => {
+  const draft = [...document.querySelectorAll('textarea')].some((t) => t.value.trim());
+  if (draft) return fail({ message: 'you have a reply that is not sent. Send it or clear it first.' });
+  show();
+};
+$('out').onclick = async () => { await db.auth.signOut({ scope: 'local' }); show(); };
+show();
+</script>
+</body>
+</html>
