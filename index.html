@@ -49,7 +49,11 @@
 <script>
 // The key below is public by design. The database shows messages only to a teacher account.
 const db = supabase.createClient('https://avafkcbtzkixqfnwmqdy.supabase.co', 'sb_publishable_GLJFKjV1AhFgEaddkZGxvg_oj-tk9Cw');
-const LESSONS = { 'polite-email': 'Lesson 1', 'disagree-meeting': 'Lesson 2', 'phone-problem': 'Lesson 3', 'project-report': 'Lesson 4' };
+const LESSONS = {
+  'keep-talking': 'B1 lesson 1', 'arrange-meeting': 'B1 lesson 2', 'get-facts': 'B1 lesson 3', 'report-incident': 'B1 lesson 4',
+  'polite-email': 'B2 lesson 1', 'disagree-meeting': 'B2 lesson 2', 'phone-problem': 'B2 lesson 3', 'project-report': 'B2 lesson 4',
+  'give-feedback': 'C1 lesson 1', 'negotiate-terms': 'C1 lesson 2', 'reach-decision': 'C1 lesson 3', 'explain-change': 'C1 lesson 4',
+};
 const LEVELS = { easy: 'Too easy', right: 'Right for me', difficult: 'Too difficult' };
 const $ = (id) => document.getElementById(id);
 // Learner text goes in as text, never as HTML.
